@@ -36,21 +36,64 @@ function geminiError(error) {
     return Object.assign(new Error(MESSAGES[code]), { code, status: code === 'GEMINI_TIMEOUT' ? 504 : 503, chatSafe: true });
 }
 
+const DEFAULT_RETRY_DELAYS_MS = Object.freeze([800, 1800]);
+const MIN_RETRY_HEADROOM_MS = 2000;
+
+function waitWithSignal(delayMs, signal) {
+    return new Promise((resolve, reject) => {
+        if (signal?.aborted) return reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+        const onAbort = () => {
+            clearTimeout(timer);
+            reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+        };
+        const timer = setTimeout(() => {
+            signal?.removeEventListener('abort', onAbort);
+            resolve();
+        }, delayMs);
+        signal?.addEventListener('abort', onAbort, { once: true });
+    });
+}
+
 // Native function-calling contents pass through untouched. In particular, do
 // not reconstruct model parts from response.text or lose call IDs/signatures.
 // The orchestrator supplies one deadline via config.abortSignal and remaining
 // config.httpOptions.timeout; cancelling the client does not undo API billing.
-function createGeminiAdapter({ client, clientFactory = createGeminiClient } = {}) {
+function createGeminiAdapter({ client, clientFactory = createGeminiClient, retryDelaysMs = DEFAULT_RETRY_DELAYS_MS } = {}) {
+    const delays = Array.isArray(retryDelaysMs) ? retryDelaysMs.filter(ms => Number.isSafeInteger(ms) && ms >= 0) : DEFAULT_RETRY_DELAYS_MS;
     let current = client;
     return async function generate(request) {
-        try {
-            if (request?.config?.abortSignal?.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
-            current ||= clientFactory();
-            return await current.models.generateContent(request);
-        } catch (error) {
-            throw geminiError(error);
+        const signal = request?.config?.abortSignal;
+        const initialTimeout = request?.config?.httpOptions?.timeout;
+        const deadline = Number.isFinite(initialTimeout) && initialTimeout > 0 ? Date.now() + initialTimeout : Infinity;
+        for (let attempt = 0; ; attempt++) {
+            try {
+                if (signal?.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
+                current ||= clientFactory();
+                const payload = attempt === 0 || !Number.isFinite(deadline)
+                    ? request
+                    : {
+                        ...request,
+                        config: {
+                            ...request.config,
+                            httpOptions: {
+                                ...request.config?.httpOptions,
+                                timeout: Math.max(1, deadline - Date.now())
+                            }
+                        }
+                    };
+                return await current.models.generateContent(payload);
+            } catch (error) {
+                const safe = geminiError(error);
+                const delayMs = delays[attempt];
+                const remainingMs = deadline - Date.now();
+                if (safe.code !== 'GEMINI_UNAVAILABLE' || delayMs === undefined || signal?.aborted || remainingMs <= delayMs + MIN_RETRY_HEADROOM_MS) {
+                    throw safe;
+                }
+                try { console.warn('[GEMINI RETRY]', JSON.stringify({ attempt: attempt + 1, delay_ms: delayMs, code: safe.code })); } catch {}
+                try { await waitWithSignal(delayMs, signal); } catch (abortError) { throw geminiError(abortError); }
+            }
         }
     };
 }
 
-module.exports = { createGeminiAdapter, geminiError };
+module.exports = { createGeminiAdapter, geminiError, DEFAULT_RETRY_DELAYS_MS };

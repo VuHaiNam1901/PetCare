@@ -195,3 +195,108 @@ test('orchestrator SDK: provider and transport errors expose only fixed safe dia
         await assert.rejects(() => generate({}), caught => caught.code === code && caught.message === safe.message && caught.cause === undefined);
     });
 });
+
+test('orchestrator SDK: retries transient GEMINI_UNAVAILABLE errors up to configured delays with bounded timeout', async () => {
+    const seenTimeouts = [];
+    const expected = { candidates: [{ content: { role: 'model', parts: [{ text: 'ok' }] } }] };
+    const generate = createGeminiAdapter({
+        retryDelaysMs: [10, 20],
+        client: {
+            models: {
+                async generateContent(req) {
+                    seenTimeouts.push(req.config.httpOptions.timeout);
+                    if (seenTimeouts.length < 3) throw { status: 503, message: 'Service Unavailable' };
+                    return expected;
+                }
+            }
+        }
+    });
+    const result = await generate({ config: { httpOptions: { timeout: 10000, retryOptions: { attempts: 1 } } } });
+    assert.equal(result, expected);
+    assert.equal(seenTimeouts.length, 3);
+    assert.equal(seenTimeouts[0], 10000);
+    assert.ok(seenTimeouts[1] > 0 && seenTimeouts[1] <= 10000);
+    assert.ok(seenTimeouts[2] > 0 && seenTimeouts[2] <= seenTimeouts[1]);
+});
+
+test('orchestrator SDK: never retries non-transient provider errors', async () => {
+    for (const err of [
+        { status: 429, message: 'quota' },
+        { status: 400, message: 'bad request' },
+        { status: 401, message: 'unauthorized' },
+        { status: 404, message: 'not found' },
+        { status: 504, message: 'timeout' }
+    ]) {
+        let calls = 0;
+        const generate = createGeminiAdapter({
+            retryDelaysMs: [10, 20],
+            client: { models: { async generateContent() { calls++; throw err; } } }
+        });
+        await assert.rejects(() => generate({}));
+        assert.equal(calls, 1);
+    }
+});
+
+test('orchestrator SDK: aborting abortSignal during retry backoff stops immediately with GEMINI_TIMEOUT', async () => {
+    let calls = 0;
+    const controller = new AbortController();
+    const generate = createGeminiAdapter({
+        retryDelaysMs: [500, 500],
+        client: {
+            models: {
+                async generateContent() {
+                    calls++;
+                    setTimeout(() => controller.abort(), 15);
+                    throw { status: 503, message: 'transient outage' };
+                }
+            }
+        }
+    });
+    await assert.rejects(
+        () => generate({ config: { abortSignal: controller.signal } }),
+        caught => caught.code === 'GEMINI_TIMEOUT' && caught.status === 504 && caught.chatSafe === true
+    );
+    assert.equal(calls, 1);
+});
+
+test('orchestrator SDK: skips retry when remaining httpOptions.timeout lacks headroom', async () => {
+    let calls = 0;
+    const generate = createGeminiAdapter({
+        retryDelaysMs: [10, 20],
+        client: {
+            models: {
+                async generateContent() {
+                    calls++;
+                    throw { status: 503, message: 'transient outage' };
+                }
+            }
+        }
+    });
+    await assert.rejects(
+        () => generate({ config: { httpOptions: { timeout: 1500, retryOptions: { attempts: 1 } } } }),
+        caught => caught.code === 'GEMINI_UNAVAILABLE' && caught.status === 503 && caught.chatSafe === true
+    );
+    assert.equal(calls, 1);
+});
+
+test('orchestrator SDK: exhausting retries rejects with GEMINI_UNAVAILABLE without leaking private text', async () => {
+    let calls = 0;
+    const privateValue = 'SECRET_INTERNAL_URL_AND_KEY';
+    const generate = createGeminiAdapter({
+        retryDelaysMs: [10, 20],
+        client: {
+            models: {
+                async generateContent() {
+                    calls++;
+                    throw { status: 503, message: privateValue };
+                }
+            }
+        }
+    });
+    await assert.rejects(
+        () => generate({}),
+        caught => caught.code === 'GEMINI_UNAVAILABLE' && caught.status === 503 && caught.chatSafe === true &&
+            !caught.message.includes(privateValue) && !JSON.stringify(caught).includes(privateValue)
+    );
+    assert.equal(calls, 3);
+});
