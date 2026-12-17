@@ -1,8 +1,8 @@
 import { AdminSidebar } from '../components/AdminVoucherNavLink.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { Check, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Pencil, Plus, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext.jsx';
-import { EmptyState, ErrorNotice } from '../components/Feedback.jsx';
+import { EmptyState, ErrorNotice, SuccessCountdownDialog } from '../components/Feedback.jsx';
 import { safeReturnUrl } from '../utils/auth-navigation.js';
 import { BRAND_NAME } from '../config/branding.js';
 import '../admin-orders.css';
@@ -140,7 +140,7 @@ function AdminCategoryList() {
   };
 
   return <>
-    {success && <p className="admin-orders-success" role="status"><Check size={18} aria-hidden="true" />{success}</p>}
+    {success && <SuccessCountdownDialog title="Cập nhật danh mục thành công!" message={success} onClose={() => setSuccess('')} />}
     <div className="admin-products-list-heading"><p aria-live="polite">{loading ? 'Đang tải danh sách...' : current.error ? 'Chưa tải được danh sách' : `${current.total} danh mục`}</p><div className="admin-products-heading-actions"><button className="button button-outline" type="button" disabled={busy || loading} onClick={reload}><RefreshCw size={15} aria-hidden="true" />Tải lại</button><button className="button button-primary" type="button" disabled={busy} onClick={() => openDialog({ kind: 'form', category: null })}><Plus size={17} aria-hidden="true" />Thêm danh mục</button></div></div>
     {loading ? <CategoriesLoading /> : current.error ? <ErrorNotice title="Chưa tải được danh mục" message={current.error} onRetry={reload} /> : !current.categories.length ? <EmptyState title="Chưa có danh mục" message="Thêm danh mục đầu tiên bằng nút Thêm danh mục." /> : <div className="admin-products-table-wrap"><table className="admin-products-table"><caption className="sr-only">Danh sách danh mục quản trị</caption><thead><tr><th scope="col">Danh mục</th><th scope="col">Mô tả</th><th scope="col">Thao tác</th></tr></thead><tbody>{current.categories.map(category => <tr key={category.category_id}>
       <td className="admin-products-product-cell" data-label="Danh mục"><div><strong>{category.name}</strong><small>#{category.category_id}</small></div></td>

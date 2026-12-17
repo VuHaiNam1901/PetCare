@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CalendarDays, Check, CheckCircle2, ChevronRight, CircleX, CreditCard, Info, MapPin, Package, RefreshCw, Truck, UserRound } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Check, ChevronRight, CircleX, CreditCard, Info, MapPin, Package, RefreshCw, Truck, UserRound } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext.jsx';
-import { ErrorNotice } from '../components/Feedback.jsx';
+import { ErrorNotice, SuccessCountdownDialog } from '../components/Feedback.jsx';
 import { OrderHistory, OrderItems, OrderStatusBadge, OrdersLoading } from '../components/OrderContent.jsx';
 import OrderReviewLinks from '../components/OrderReviewLinks.jsx';
 import { getSePayQr, getSePayStatus, SePayPaymentDialog, SePayStatus } from '../components/SePayTestQr.jsx';
@@ -155,7 +155,7 @@ function OrderProgress({ order }) {
   </section>;
 }
 
-function PaymentDetails({ order, state, onRetry, paymentOpen, onOpenPayment, onClosePayment, autoChecking = false }) {
+function PaymentDetails({ order, state, onRetry, paymentOpen, onOpenPayment, onClosePayment, paymentSuccess = null, onClosePaymentSuccess, autoChecking = false }) {
   const payment = state?.value;
   const sepayQr = getSePayQr(order, payment);
   const sepayStatus = getSePayStatus(order, payment);
@@ -202,10 +202,19 @@ function PaymentDetails({ order, state, onRetry, paymentOpen, onOpenPayment, onC
     </dl>
     {(!state || state.loading) && <p className="order-detail-payment-loading" role="status">Đang kiểm tra thông tin thanh toán...</p>}
     {state?.error ? <div className="order-detail-payment-error"><ErrorNotice title="Chưa kiểm tra được thanh toán" message={state.error} onRetry={onRetry} /></div> : notice && <div className="order-detail-payment-note" role="status"><Info size={16} aria-hidden="true" /><p>{notice}</p></div>}
-    {sepayQr && payment.can_pay === true && !state?.loading && !state?.error && <>
+    {sepayQr && payment.can_pay === true && !state?.loading && !state?.error && (
       <button className="button button-primary" type="button" onClick={onOpenPayment}>Thanh toán ngay</button>
-      {paymentOpen && <SePayPaymentDialog key={`${sepayQr.mode}:${sepayQr.orderId}:${sepayQr.expiresAt}`} qr={sepayQr} autoChecking={autoChecking} onRefresh={onRetry} onClose={onClosePayment} />}
-    </>}
+    )}
+    {((paymentOpen && sepayQr && payment.can_pay === true && !state?.loading && !state?.error) || Boolean(paymentSuccess)) && (
+      <SePayPaymentDialog
+        key={`sepay-dialog-${order.order_id}`}
+        qr={paymentSuccess ? null : sepayQr}
+        success={paymentSuccess}
+        autoChecking={autoChecking}
+        onRefresh={onRetry}
+        onClose={paymentSuccess ? onClosePaymentSuccess : onClosePayment}
+      />
+    )}
     {sepayStatus && !sepayQr && !state?.loading && !state?.error && <SePayStatus status={sepayStatus} onRefresh={onRetry} />}
     {refunds.length > 0 && <div className="order-detail-refund-block">
       <h3 className="order-detail-subheading">Thông tin hoàn tiền</h3>
@@ -275,7 +284,7 @@ export default function OrderDetailPage({ orderId }) {
   const loading = authLoading || !current || current.loading;
   const activeCancellation = cancellation?.ownerId === user?.user_id && cancellation?.orderId === id ? cancellation : null;
   const activeNotice = cancellationNotice?.ownerId === user?.user_id && cancellationNotice?.orderId === id ? cancellationNotice.message : '';
-  const activePaymentSuccess = paymentSuccessNotice?.ownerId === user?.user_id && paymentSuccessNotice?.orderId === id ? paymentSuccessNotice.message : '';
+  const activePaymentSuccess = paymentSuccessNotice?.ownerId === user?.user_id && paymentSuccessNotice?.orderId === id ? paymentSuccessNotice : null;
   const activeSePayQr = order && payment ? getSePayQr(order, payment) : null;
   const activeSePayStatus = order && payment ? getSePayStatus(order, payment) : null;
   const paymentDeadlineMs = typeof order?.payment_expires_at === 'string' ? Date.parse(order.payment_expires_at) : NaN;
@@ -429,14 +438,22 @@ export default function OrderDetailPage({ orderId }) {
       paymentTrackingRef.current.sawAwaiting = true;
     } else if (isPaymentConfirmedPaid(payment) && paymentTrackingRef.current.sawAwaiting && !paymentTrackingRef.current.notifiedPaid) {
       paymentTrackingRef.current.notifiedPaid = true;
-      setPaymentSuccessNotice({ ownerId: user.user_id, orderId: id, message: 'Thanh toán thành công!' });
-      readers.current.notify('Thanh toán thành công!', 'success');
+      const detailMessage = payment.order_status === 'Chờ xử lý' && !payment.approved_at
+        ? 'Hệ thống đã xác nhận giao dịch thanh toán của bạn. Đơn hàng đang chờ cửa hàng duyệt.'
+        : 'Hệ thống đã xác nhận giao dịch thanh toán cho đơn hàng của bạn.';
+      setPaymentSuccessNotice({
+        ownerId: user.user_id,
+        orderId: id,
+        title: 'Thanh toán thành công!',
+        message: detailMessage,
+        amount: payment.amount,
+      });
       if (paymentOpen || new URLSearchParams(window.location.search).get('payment') === '1') {
         closePayment();
       }
       return;
     }
-    if (paymentOpen && !activeSePayQr) {
+    if (paymentOpen && !activeSePayQr && !activePaymentSuccess) {
       closePayment();
     }
   }, [user?.user_id, user?.role, id, paymentState, payment, paymentOpen, activeSePayQr]);
@@ -564,8 +581,7 @@ export default function OrderDetailPage({ orderId }) {
     <div className="order-detail-page-heading"><div><p className="my-orders-eyebrow">ĐƠN HÀNG CỦA BẠN</p><h1>Chi tiết đơn hàng</h1><p>Theo dõi đơn hàng và thông tin giao nhận của bạn.</p></div><a className="button button-outline order-detail-back" href="/my-orders"><ArrowLeft size={16} aria-hidden="true" />Đơn hàng của tôi</a></div>
     {authLoading || !user ? <OrdersLoading className="order-detail-loading" label="Đang tải chi tiết đơn hàng" /> : denied ? <section className="my-orders-state"><UserRound size={36} aria-hidden="true" /><h2>Đơn hàng dành cho tài khoản khách hàng</h2><p>Vui lòng đăng nhập bằng tài khoản khách hàng để xem đơn hàng của mình.</p></section> : notFound ? <section className="my-orders-state order-detail-not-found"><Package size={38} aria-hidden="true" /><h2>Không thể mở đơn hàng</h2><p>{validId ? 'Không tìm thấy đơn hàng hoặc bạn không có quyền truy cập.' : 'Mã đơn hàng không hợp lệ. Vui lòng chọn đơn hàng từ danh sách của bạn.'}</p><a className="button button-primary" href="/my-orders">Đơn hàng của tôi</a></section> : loading ? <OrdersLoading className="order-detail-loading" label="Đang tải chi tiết đơn hàng" /> : current.error ? <div className="order-detail-error"><ErrorNotice title="Chưa tải được chi tiết đơn hàng" message={current.error} onRetry={() => { skipPaymentRefetchForOrderRef.current = null; setRetry(value => value + 1); }} /></div> : order ? <>
       <section className="order-detail-overview"><div><div className="order-detail-number"><Package size={22} aria-hidden="true" /><h2>Đơn hàng #{order.order_id}</h2></div><p><CalendarDays size={14} aria-hidden="true" />Ngày đặt: {formatOrderDate(order.order_date, true) || 'Chưa có thông tin'}</p></div><div className="order-detail-overview-actions"><OrderStatusBadge order={order} className="order-detail-status" /><button className="order-detail-refresh" type="button" disabled={activeCancellation?.busy} onClick={() => { skipPaymentRefetchForOrderRef.current = null; setRetry(value => value + 1); }}><RefreshCw size={15} aria-hidden="true" />Cập nhật trạng thái</button>{order.can_cancel === true && <button className="button order-detail-cancel-button" type="button" onClick={() => { setCancellationNotice(null); setCancellation({ ownerId: user.user_id, orderId: id, busy: false, error: '' }); }}>Hủy đơn hàng</button>}</div></section>
-      {activePaymentSuccess && <div className="order-payment-success" role="status" aria-live="polite"><CheckCircle2 size={18} aria-hidden="true" /><div><strong>{activePaymentSuccess}</strong><p>{order.status === 'Chờ xử lý' && !order.approved_at ? 'Hệ thống đã xác nhận giao dịch thanh toán của bạn. Đơn hàng đang chờ cửa hàng duyệt.' : 'Hệ thống đã xác nhận giao dịch thanh toán cho đơn hàng của bạn.'}</p></div></div>}
-      {activeNotice && <p className="order-cancel-success" role="status">{activeNotice}</p>}
+      {activeNotice && <SuccessCountdownDialog title="Hủy đơn hàng thành công!" message={activeNotice} onClose={() => setCancellationNotice(null)} />}
       {order.cancellation_reason_code === 'customer_cancelled' && <section className="order-detail-rejection" aria-labelledby="order-cancellation-title"><h2 id="order-cancellation-title">Lý do hủy đơn</h2><p>{order.cancellation_reason || 'Khách hàng yêu cầu hủy đơn.'}</p>{recordedDate(order.cancelled_at) && <p>Thời gian hủy: <RecordedTime value={order.cancelled_at} /></p>}</section>}
       {order.rejection_reason && <section className="order-detail-rejection" aria-labelledby="order-rejection-title"><h2 id="order-rejection-title">Lý do từ chối</h2><p>{order.rejection_reason}</p></section>}
       <OrderProgress order={order} />
@@ -578,7 +594,7 @@ export default function OrderDetailPage({ orderId }) {
           <div className="order-detail-subtotal"><dt>Tạm tính</dt><dd>{formatOrderMoney(order.subtotal_amount ?? order.total_amount, true)}</dd></div>
           <div className="order-detail-voucher-discount"><dt>Giảm giá Voucher{order.voucher_code_snapshot ? <span className="order-detail-voucher-code">{order.voucher_code_snapshot}</span> : null}</dt><dd>{order.discount_amount == null ? 'Chưa có thông tin' : `−${formatOrderMoney(order.discount_amount, true)}`}</dd></div>
         </> : <div><dt>Tiền hàng</dt><dd>{formatOrderMoney(order.total_amount)}</dd></div>}<div><dt>Phí vận chuyển</dt><dd>Chưa tính</dd></div><div className="order-detail-total"><dt>Tổng tiền hàng</dt><dd>{formatOrderMoney(order.total_amount, hasVoucher)}</dd></div></dl><p className="order-detail-muted">Tổng tiền chưa gồm phí vận chuyển. Phí vận chuyển hiện chưa được quy định.</p></section>
-        <PaymentDetails order={order} state={paymentState} paymentOpen={paymentOpen} autoChecking={shouldPollPayment} onOpenPayment={() => setPaymentOpen(true)} onClosePayment={closePayment} onRetry={() => { skipPaymentRefetchForOrderRef.current = null; setRetry(value => value + 1); setPaymentRetry(value => value + 1); }} />
+        <PaymentDetails order={order} state={paymentState} paymentOpen={paymentOpen} autoChecking={shouldPollPayment} onOpenPayment={() => setPaymentOpen(true)} onClosePayment={closePayment} paymentSuccess={activePaymentSuccess} onClosePaymentSuccess={() => { setPaymentSuccessNotice(null); closePayment(); }} onRetry={() => { skipPaymentRefetchForOrderRef.current = null; setRetry(value => value + 1); setPaymentRetry(value => value + 1); }} />
       </aside></div>
       {activeCancellation && <CancelOrderDialog order={order} busy={activeCancellation.busy} error={activeCancellation.error || (order.can_cancel !== true ? 'Trạng thái đơn hàng đã thay đổi. Đơn hàng hiện không đủ điều kiện hủy.' : '')} onValidityChange={setCancelReasonValid} onClose={() => { if (!cancellationRequest.current) setCancellation(null); }} onConfirm={confirmCancellation} onReload={() => { skipPaymentRefetchForOrderRef.current = null; setCancellation(null); setRetry(value => value + 1); }} />}
     </> : null}

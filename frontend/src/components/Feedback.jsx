@@ -1,5 +1,88 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CircleAlert, CircleCheck, PawPrint, RefreshCw, X } from 'lucide-react';
+
+export function SuccessCountdownDialog({ title = 'Thành công!', message, detail, seconds = 3, onClose }) {
+  const dialogRef = useRef(null);
+  const okButtonRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const closedRef = useRef(false);
+  const titleId = useId();
+  const descId = useId();
+  const [remaining, setRemaining] = useState(seconds);
+
+  const dismiss = () => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    if (dialogRef.current?.open) dialogRef.current.close();
+    onCloseRef.current?.();
+  };
+
+  useEffect(() => {
+    const node = dialogRef.current;
+    const opener = document.activeElement;
+    closedRef.current = false;
+    if (node && !node.open) node.showModal();
+    okButtonRef.current?.focus();
+    return () => {
+      if (node?.open) node.close();
+      if (opener?.isConnected) opener.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    setRemaining(seconds);
+    const interval = window.setInterval(() => {
+      setRemaining(prev => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [seconds]);
+
+  useEffect(() => {
+    if (remaining <= 0) dismiss();
+  }, [remaining]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="success-countdown-dialog"
+      aria-labelledby={titleId}
+      aria-describedby={descId}
+      onCancel={event => {
+        event.preventDefault();
+        dismiss();
+      }}
+      onClick={event => {
+        if (event.target === dialogRef.current) dismiss();
+      }}
+    >
+      <button
+        type="button"
+        className="success-countdown-close"
+        aria-label="Đóng thông báo"
+        onClick={dismiss}
+      >
+        <X size={18} aria-hidden="true" />
+      </button>
+      <div className="success-countdown-body">
+        <span className="success-countdown-icon" aria-hidden="true">
+          <CircleCheck size={36} strokeWidth={2} />
+        </span>
+        <h2 id={titleId}>{title}</h2>
+        <p id={descId}>{message}</p>
+        {detail && <p className="success-countdown-detail">{detail}</p>}
+        <button
+          ref={okButtonRef}
+          type="button"
+          className="button button-primary success-countdown-ok"
+          onClick={dismiss}
+        >
+          OK ({remaining}s)
+        </button>
+      </div>
+    </dialog>
+  );
+}
 
 export function FeatureNotice({ message, type = 'info', onClose }) {
   const [retained, setRetained] = useState(null);

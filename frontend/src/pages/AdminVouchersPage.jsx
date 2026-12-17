@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Ban, Check, ChevronLeft, ChevronRight, Eye, Pencil, Plus, RefreshCw, Search, ShieldCheck, Ticket, UserPlus, X } from 'lucide-react';
+import { Ban, ChevronLeft, ChevronRight, Eye, Pencil, Plus, RefreshCw, Search, ShieldCheck, Ticket, UserPlus, X } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext.jsx';
 import { useVoucherReadiness } from '../hooks/useVoucherReadiness.js';
 import { AdminSidebar } from '../components/AdminVoucherNavLink.jsx';
-import { EmptyState, ErrorNotice } from '../components/Feedback.jsx';
+import { EmptyState, ErrorNotice, SuccessCountdownDialog } from '../components/Feedback.jsx';
 import { safeReturnUrl } from '../utils/auth-navigation.js';
 import { BRAND_NAME } from '../config/branding.js';
 import VoucherCustomerSelector, { VoucherAssignedCustomers } from '../components/VoucherCustomerSelector.jsx';
@@ -271,7 +271,7 @@ function VoucherList({ distributionReady, onCheckReadiness }) {
   };
   return <>
     {!distributionReady && <div className="admin-vouchers-upgrade" role="status"><p>{distributionNotice}</p><button className="button button-outline" type="button" disabled={busy} onClick={onCheckReadiness}><RefreshCw size={15} aria-hidden="true" />Kiểm tra lại</button></div>}
-    {success && <p className="admin-orders-success" role="status"><Check size={18} aria-hidden="true" />{success}</p>}
+    {success && <SuccessCountdownDialog title="Cập nhật Voucher thành công!" message={success} onClose={() => setSuccess('')} />}
     {!dialog && actionError && <p className="admin-products-form-error" role="alert">{actionError}</p>}
     <form className="admin-products-filters admin-vouchers-filters" noValidate onSubmit={apply} aria-label="Tìm kiếm và lọc Voucher">
       <div className="admin-products-filter"><label htmlFor="admin-vouchers-q">Mã Voucher</label><div className="admin-products-filter-search"><Search size={17} aria-hidden="true" /><input id="admin-vouchers-q" type="search" maxLength={64} value={draft.q} onChange={event => setDraft(previous => ({ ...previous, q: event.target.value }))} placeholder="Tìm theo mã..." /></div></div>

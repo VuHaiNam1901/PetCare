@@ -1,8 +1,8 @@
 import { AdminSidebar } from '../components/AdminVoucherNavLink.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, Search, ShieldCheck, X } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext.jsx';
-import { EmptyState, ErrorNotice } from '../components/Feedback.jsx';
+import { EmptyState, ErrorNotice, SuccessCountdownDialog } from '../components/Feedback.jsx';
 import { ProductImage } from '../components/ProductCard.jsx';
 import { formatPrice, resolveImageUrl } from '../utils/catalog.js';
 import { safeReturnUrl } from '../utils/auth-navigation.js';
@@ -257,7 +257,7 @@ function AdminProductCatalog() {
   };
 
   return <>
-    {success && <p className="admin-orders-success" role="status"><Check size={18} aria-hidden="true" />{success}</p>}
+    {success && <SuccessCountdownDialog title="Cập nhật sản phẩm thành công!" message={success} onClose={() => setSuccess('')} />}
     {categories.error ? <ErrorNotice title="Chưa tải được danh mục" message={categories.error} onRetry={() => setCategoryRetry(value => value + 1)} /> : !categories.loading && !categories.items.length && <p className="admin-products-form-error" role="status">Chưa có danh mục. Cần có danh mục trước khi thêm hoặc sửa sản phẩm.</p>}
     <form className="admin-products-filters" onSubmit={applyFilters} noValidate aria-label="Tìm kiếm và lọc sản phẩm">
       <div className="admin-products-filter"><label htmlFor="admin-products-q">Tên sản phẩm</label><div className="admin-products-filter-search"><Search size={17} aria-hidden="true" /><input id="admin-products-q" type="search" maxLength={150} value={draft.q} onChange={event => setDraft(previous => ({ ...previous, q: event.target.value }))} placeholder="Nhập tên sản phẩm..." /></div></div>

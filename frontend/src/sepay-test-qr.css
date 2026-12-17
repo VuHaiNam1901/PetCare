@@ -1,6 +1,7 @@
 .sepay-payment-dialog {
   width: min(640px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
+  margin: auto;
   box-sizing: border-box;
   overflow: auto;
   padding: 20px;
@@ -8,6 +9,96 @@
   border-radius: 18px;
   color: #17324d;
   box-shadow: 0 24px 80px rgba(23, 50, 77, 0.24);
+  transition: width 0.18s ease;
+}
+
+.sepay-payment-dialog.is-success {
+  width: min(440px, calc(100vw - 32px));
+  padding: 28px 24px 24px;
+  border: 1px solid #cbe8d7;
+  animation: sepay-success-pop 0.2s ease-out both;
+}
+
+.sepay-success-view {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.sepay-success-close {
+  position: absolute;
+  top: -10px;
+  right: -6px;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  font-size: 24px;
+  line-height: 1;
+}
+
+.sepay-success-icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #e8f8ef;
+  color: #1e7e4f;
+}
+
+.sepay-success-view h2 {
+  margin: 4px 0 0;
+  color: #14532d;
+  font-size: 21px;
+  line-height: 1.35;
+}
+
+.sepay-success-message {
+  margin: 0;
+  color: #1e293b;
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.sepay-success-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  margin-top: 4px;
+  padding: 8px 14px;
+  border: 1px solid #ccead8;
+  border-radius: 999px;
+  background: #f3fbf6;
+  color: #16653e;
+  font-size: 13px;
+}
+
+.sepay-success-ok {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  background: #1e7e4f;
+  border-color: #1e7e4f;
+  color: #fff;
+}
+
+.sepay-success-ok:hover {
+  background: #16653e;
+  border-color: #16653e;
+}
+
+@keyframes sepay-success-pop {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 .sepay-payment-dialog::backdrop { background: rgba(15, 23, 42, 0.55); }

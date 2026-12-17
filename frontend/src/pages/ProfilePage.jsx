@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronRight, ClipboardList, FolderTree, Home, LogOut, Package, PawPrint, Pencil, RefreshCw, Save, TicketPercent, UserRound, Users } from 'lucide-react';
+import { ChevronRight, ClipboardList, FolderTree, Home, LogOut, Package, PawPrint, Pencil, RefreshCw, Save, TicketPercent, UserRound, Users } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext.jsx';
 import { useVoucherReadiness } from '../hooks/useVoucherReadiness.js';
-import { ErrorNotice } from '../components/Feedback.jsx';
+import { ErrorNotice, SuccessCountdownDialog } from '../components/Feedback.jsx';
 import { safeReturnUrl } from '../utils/auth-navigation.js';
 import { BRAND_NAME } from '../config/branding.js';
 import { useChatPageState } from '../context/ChatPageContext.jsx';
@@ -113,7 +113,7 @@ function ProfileContent({ accountId }) {
   if (current.error) return <ErrorNotice title="Chưa tải được thông tin cá nhân" message={current.error} onRetry={reload} />;
   if (!profile) return null;
   return <>
-    {success && <p className="profile-success" role="status"><Check size={18} aria-hidden="true" />{success}</p>}
+    {success && <SuccessCountdownDialog title="Cập nhật thông tin thành công!" message={success} onClose={() => setSuccess('')} />}
     <section className="profile-card" aria-labelledby="profile-card-title">
       <div className="profile-card-heading"><div><h2 id="profile-card-title">{editing ? 'Chỉnh sửa thông tin' : 'Hồ sơ của bạn'}</h2><p>Mã tài khoản #{profile.user_id}</p></div>{!editing && <div className="profile-heading-actions"><button className="button button-outline" type="button" onClick={reload}><RefreshCw size={15} aria-hidden="true" />Tải lại</button><button ref={editButton} className="button button-primary" type="button" onClick={startEditing}><Pencil size={15} aria-hidden="true" />Chỉnh sửa</button></div>}</div>
       {editing ? <form className="profile-form" noValidate onSubmit={submit} aria-busy={saving}>

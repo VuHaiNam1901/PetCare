@@ -1,8 +1,8 @@
 import { AdminSidebar } from '../components/AdminVoucherNavLink.jsx';
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, LockKeyhole, RefreshCw, Search, ShieldCheck, UnlockKeyhole, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, LockKeyhole, RefreshCw, Search, ShieldCheck, UnlockKeyhole, X } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext.jsx';
-import { EmptyState, ErrorNotice } from '../components/Feedback.jsx';
+import { EmptyState, ErrorNotice, SuccessCountdownDialog } from '../components/Feedback.jsx';
 import { safeReturnUrl } from '../utils/auth-navigation.js';
 import { BRAND_NAME } from '../config/branding.js';
 import '../admin-orders.css';
@@ -121,7 +121,7 @@ function AdminUserList() {
   };
 
   return <>
-    {success && <p className="admin-orders-success" role="status"><Check size={18} aria-hidden="true" />{success}</p>}
+    {success && <SuccessCountdownDialog title="Cập nhật tài khoản thành công!" message={success} onClose={() => setSuccess('')} />}
     <form className="admin-products-filters admin-users-filters" noValidate onSubmit={applyFilters} aria-label="Tìm kiếm và lọc người dùng">
       <div className="admin-products-filter"><label htmlFor="admin-users-q">Tên hoặc email</label><div className="admin-products-filter-search"><Search size={17} aria-hidden="true" /><input id="admin-users-q" type="search" maxLength={150} value={draft.q} onChange={event => setDraft(previous => ({ ...previous, q: event.target.value }))} placeholder="Nhập tên hoặc email..." /></div></div>
       <div className="admin-products-filter"><label htmlFor="admin-users-status">Trạng thái tài khoản</label><select id="admin-users-status" value={draft.status} onChange={event => setDraft(previous => ({ ...previous, status: event.target.value }))}><option value="">Tất cả trạng thái</option>{STATUSES.map(status => <option key={status} value={status}>{STATUS_LABELS[status]}</option>)}</select></div>

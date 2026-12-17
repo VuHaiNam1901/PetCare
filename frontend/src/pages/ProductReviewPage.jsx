@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, Package, RefreshCw, Send, Star, UserRound } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Package, RefreshCw, Send, Star, UserRound } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext.jsx';
-import { ErrorNotice } from '../components/Feedback.jsx';
+import { ErrorNotice, SuccessCountdownDialog } from '../components/Feedback.jsx';
 import { ProductImage } from '../components/ProductCard.jsx';
 import { formatPrice, resolveImageUrl } from '../utils/catalog.js';
 import { formatOrderDate } from '../utils/orders.js';
@@ -161,7 +161,7 @@ function ReviewContent({ orderId, productId, userId }) {
   const reviewed = Boolean(current.existing || duplicateDetected);
   const image = resolveImageUrl(current.product.image_url);
   return <>
-    {success && <p className="product-review-success" role="status"><Check size={18} aria-hidden="true" />Đã gửi đánh giá của bạn.</p>}
+    {success && <SuccessCountdownDialog title="Gửi đánh giá thành công!" message="Đã gửi đánh giá của bạn." onClose={() => setSuccess(false)} />}
     <div className="product-review-layout"><section className="product-review-product" aria-label="Sản phẩm được đánh giá"><div className="product-review-image"><ProductImage key={image} source={image} name={current.product.name} width={210} height={210} /></div><h2>{current.product.name}</h2><p>Đơn hàng #{orderId} · Số lượng {current.product.quantity}</p>{current.product.unit_price != null && <p>Đơn giá khi đặt</p>}{current.product.unit_price != null && <p className="product-review-price">{formatPrice(current.product.unit_price)}</p>}</section>
       <section className="product-review-card"><h2>{reviewed ? 'Bạn đã đánh giá sản phẩm này' : 'Chia sẻ trải nghiệm của bạn'}</h2><p className="product-review-note">Mỗi tài khoản chỉ được đánh giá một lần cho mỗi sản phẩm, kể cả khi mua ở nhiều đơn hàng.</p>
         {reviewed ? <>{current.existing ? <SavedReview review={current.existing} /> : <div className="product-review-error" role="status"><p>Bạn đã đánh giá sản phẩm này. Chưa tải được nội dung đánh giá.</p><button className="button button-outline" type="button" onClick={retry}>Kiểm tra lại đánh giá</button></div>}<div className="product-review-actions"><a className="button button-outline" href={orderHref}>Về chi tiết đơn hàng</a></div></> : serverDenied ? <div className="product-review-error" role="alert"><p>{serverDenied}</p><button className="button button-outline" type="button" onClick={retry}>Kiểm tra lại điều kiện</button></div> : <form className="product-review-form" noValidate onSubmit={submit} aria-busy={busy}>

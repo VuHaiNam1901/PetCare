@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, LogIn, UserPlus } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext.jsx';
+import { SuccessCountdownDialog } from '../components/Feedback.jsx';
 import { BRAND_NAME } from '../config/branding.js';
 import { authPageUrl } from '../utils/auth-navigation.js';
 import { useChatPageState } from '../context/ChatPageContext.jsx';
@@ -13,12 +14,27 @@ const messages = {
 
 export default function AuthPage({ mode = 'login' }) {
   const registering = mode === 'register';
-  const { user, authLoading, login, register, logout, pendingIntent, notify } = useCommerce();
+  const { user, authLoading, login, register, logout, pendingIntent } = useCommerce();
   const [form, setForm] = useState({ full_name: '', email: '', password: '', confirmation: '' });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   useChatPageState({ phase: authLoading ? 'loading' : 'ready', busy: submitting });
-  const justRegistered = !registering && new URLSearchParams(window.location.search).get('registered') === '1';
+  const [registrationNotice, setRegistrationNotice] = useState(
+    () => !registering && new URLSearchParams(window.location.search).get('registered') === '1'
+  );
+
+  useEffect(() => {
+    setRegistrationNotice(!registering && new URLSearchParams(window.location.search).get('registered') === '1');
+  }, [registering]);
+
+  const closeRegistrationNotice = () => {
+    setRegistrationNotice(false);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('registered')) {
+      url.searchParams.delete('registered');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  };
 
   useEffect(() => {
     const previousTitle = document.title;
@@ -36,7 +52,6 @@ export default function AuthPage({ mode = 'login' }) {
     try {
       if (registering) {
         await register({ full_name: form.full_name.trim(), email: form.email.trim(), password: form.password });
-        notify('Đăng ký thành công. Vui lòng đăng nhập để tiếp tục.');
         window.location.assign(authPageUrl('/login', { registered: true }));
       } else await login({ email: form.email.trim(), password: form.password });
     } catch (failure) {
@@ -52,7 +67,7 @@ export default function AuthPage({ mode = 'login' }) {
         <h1 id="auth-title">{registering ? 'Đăng ký tài khoản' : 'Đăng nhập'}</h1>
         <p className="auth-intro">{registering ? 'Tạo tài khoản khách hàng để lưu giỏ hàng và tiếp tục mua sắm.' : 'Dùng tài khoản của bạn để lưu giỏ hàng và tiếp tục.'}</p>
         {pendingIntent && <p className="auth-intent-note">Giỏ hàng và lựa chọn mua của bạn được giữ lại khi chuyển giữa đăng nhập và đăng ký.</p>}
-        {justRegistered && <p className="auth-registration-notice" role="status">Đăng ký thành công. Vui lòng đăng nhập để tiếp tục.</p>}
+        {registrationNotice && <SuccessCountdownDialog title="Đăng ký thành công!" message="Đăng ký thành công. Vui lòng đăng nhập để tiếp tục." onClose={closeRegistrationNotice} />}
         {authLoading ? <p role="status">Đang kiểm tra tài khoản...</p> : user ? <div className="auth-current-account"><p>Bạn đã đăng nhập với tên <strong>{user.full_name || user.email}</strong>.</p><p>Loại tài khoản: {user.role === 'admin' ? 'Admin' : 'Khách hàng'}.</p><a className="button button-primary" href={user.role === 'admin' ? '/admin/orders' : '/cart'}>{user.role === 'admin' ? 'Quản lý đơn hàng' : 'Đến giỏ hàng'}</a><button className="button button-outline" type="button" disabled={submitting} onClick={async () => { setSubmitting(true); try { await logout(); } catch (failure) { setError(failure.message); } finally { setSubmitting(false); } }}>Đăng xuất</button></div> : (
           <form className="auth-form" onSubmit={submit}>
             {registering && <label>Họ và tên<input type="text" name="full_name" autoComplete="name" required maxLength={100} value={form.full_name} onChange={change} disabled={submitting} /></label>}

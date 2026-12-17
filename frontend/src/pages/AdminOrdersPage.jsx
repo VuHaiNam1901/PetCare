@@ -2,7 +2,7 @@ import { AdminSidebar } from '../components/AdminVoucherNavLink.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, CircleAlert, CreditCard, Info, MapPin, Package, RefreshCw, Search, ShieldCheck, Truck, X } from 'lucide-react';
 import { useCommerce } from '../context/CommerceContext.jsx';
-import { ErrorNotice } from '../components/Feedback.jsx';
+import { ErrorNotice, SuccessCountdownDialog } from '../components/Feedback.jsx';
 import { OrderHistory, OrderItems, OrderStatusBadge, OrdersLoading } from '../components/OrderContent.jsx';
 import { formatPrice } from '../utils/catalog.js';
 import { formatOrderDate, formatOrderMoney, recordedDate } from '../utils/orders.js';
@@ -236,7 +236,7 @@ function AdminDetail({ orderId, userId }) {
 
   return <>
     <div className="admin-orders-detail-toolbar"><a className="text-link" href="/admin/orders"><ArrowLeft size={15} aria-hidden="true" />Danh sách đơn hàng</a><button className="admin-orders-text-button" type="button" disabled={busy} onClick={reload}><RefreshCw size={15} aria-hidden="true" />Cập nhật đơn hàng</button></div>
-    {success && <p className="admin-orders-success" role="status"><Check size={17} aria-hidden="true" />{success}</p>}
+    {success && <SuccessCountdownDialog title="Cập nhật đơn hàng thành công!" message={success} onClose={() => setSuccess('')} />}
     <section className="admin-orders-overview"><div><p className="admin-orders-eyebrow">THÔNG TIN ĐƠN HÀNG</p><h2>Đơn hàng #{order.order_id}</h2><p>Ngày đặt: <time dateTime={order.order_date || undefined}>{friendlyDate(order.order_date)}</time></p></div><OrderStatusBadge status={order.status} order={order} /></section>
     <div className="admin-orders-detail-layout"><div className="admin-orders-detail-main">
       <section className="admin-orders-card admin-orders-recipient"><h2><MapPin size={20} aria-hidden="true" />Thông tin nhận hàng</h2><dl className="admin-orders-data"><div><dt>Người nhận</dt><dd>{order.recipient_name || 'Chưa có thông tin'}</dd></div><div><dt>Số điện thoại</dt><dd>{order.phone || 'Chưa có thông tin'}</dd></div><div><dt>Địa chỉ</dt><dd className="admin-orders-multiline">{order.shipping_address || 'Chưa có thông tin'}</dd></div><div><dt>Ghi chú</dt><dd className="admin-orders-multiline">{order.note || 'Không có ghi chú'}</dd></div></dl></section>

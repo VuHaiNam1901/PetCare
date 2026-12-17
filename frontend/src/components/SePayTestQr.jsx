@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CircleCheck } from 'lucide-react';
 import { formatOrderDate, formatOrderMoney } from '../utils/orders.js';
 import '../sepay-test-qr.css';
 
@@ -54,20 +55,70 @@ export function getSePayQr(order, payment) {
   return qr;
 }
 
-export function SePayPaymentDialog({ qr, onRefresh, onClose, autoChecking = false }) {
+export function SePayPaymentDialog({ qr, success = null, onRefresh, onClose, autoChecking = false }) {
   const dialog = useRef(null);
+  const okButtonRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const closedRef = useRef(false);
+  const [remaining, setRemaining] = useState(3);
+  const isSuccess = Boolean(success);
+
+  const dismiss = () => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    onCloseRef.current?.();
+  };
+
   useEffect(() => {
     const node = dialog.current;
     const opener = document.activeElement;
-    node.showModal();
-    return () => { if (node.open) node.close(); if (opener?.isConnected) opener.focus(); };
+    if (node && !node.open) node.showModal();
+    return () => { if (node?.open) node.close(); if (opener?.isConnected) opener.focus(); };
   }, []);
-  return <dialog ref={dialog} className="sepay-payment-dialog" aria-labelledby="sepay-dialog-title"
-    onCancel={event => { event.preventDefault(); onClose(); }}>
-    <div className="sepay-payment-dialog-header"><h2 id="sepay-dialog-title">Thanh toán đơn hàng #{qr.orderId}</h2>
-      <button type="button" className="sepay-payment-dialog-close" aria-label="Đóng QR và xem chi tiết đơn hàng" onClick={onClose}>×</button>
-    </div>
-    <SePayQr qr={qr} onRefresh={onRefresh} autoChecking={autoChecking} />
+
+  useEffect(() => {
+    if (!isSuccess) {
+      closedRef.current = false;
+      setRemaining(3);
+      return;
+    }
+    closedRef.current = false;
+    setRemaining(3);
+    okButtonRef.current?.focus();
+    const interval = window.setInterval(() => {
+      setRemaining(prev => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isSuccess, success]);
+
+  useEffect(() => {
+    if (isSuccess && remaining <= 0) dismiss();
+  }, [isSuccess, remaining]);
+
+  return <dialog ref={dialog} className={`sepay-payment-dialog${isSuccess ? ' is-success' : ''}`} aria-labelledby="sepay-dialog-title"
+    onCancel={event => { event.preventDefault(); dismiss(); }}
+    onClick={event => { if (isSuccess && event.target === dialog.current) dismiss(); }}>
+    {isSuccess ? (
+      <div className="sepay-success-view">
+        <button type="button" className="sepay-payment-dialog-close sepay-success-close" aria-label="Đóng thông báo thanh toán thành công" onClick={dismiss}>×</button>
+        <span className="sepay-success-icon" aria-hidden="true"><CircleCheck size={42} strokeWidth={2} /></span>
+        <h2 id="sepay-dialog-title">{success.title || 'Thanh toán thành công!'}</h2>
+        <p className="sepay-success-message">{success.message}</p>
+        {(success.orderId || success.amount) && (
+          <div className="sepay-success-meta">
+            {success.orderId ? <span>Đơn hàng #{success.orderId}</span> : null}
+            {success.amount ? <strong>{formatOrderMoney(success.amount, true)}</strong> : null}
+          </div>
+        )}
+        <button ref={okButtonRef} type="button" className="button button-primary sepay-success-ok" onClick={dismiss}>OK ({remaining}s)</button>
+      </div>
+    ) : qr ? <>
+      <div className="sepay-payment-dialog-header"><h2 id="sepay-dialog-title">Thanh toán đơn hàng #{qr.orderId}</h2>
+        <button type="button" className="sepay-payment-dialog-close" aria-label="Đóng QR và xem chi tiết đơn hàng" onClick={dismiss}>×</button>
+      </div>
+      <SePayQr qr={qr} onRefresh={onRefresh} autoChecking={autoChecking} />
+    </> : null}
   </dialog>;
 }
 
