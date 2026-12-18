@@ -36,7 +36,7 @@ function geminiError(error) {
     return Object.assign(new Error(MESSAGES[code]), { code, status: code === 'GEMINI_TIMEOUT' ? 504 : 503, chatSafe: true });
 }
 
-const DEFAULT_RETRY_DELAYS_MS = Object.freeze([800, 1800]);
+const DEFAULT_RETRY_DELAYS_MS = Object.freeze([800, 1800, 3200]);
 const MIN_RETRY_HEADROOM_MS = 2000;
 
 function waitWithSignal(delayMs, signal) {

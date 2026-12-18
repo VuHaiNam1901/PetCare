@@ -14,7 +14,7 @@ const memoryCore = require('./memory');
 const { getWebsiteGuides } = require('./website-knowledge');
 const { isResolvedPageContext } = require('./page-context');
 const { SYSTEM_PROMPT, FUNCTION_DECLARATIONS, INTENTS } = require('./orchestrator-prompt');
-const DEFAULT_LIMITS = Object.freeze({ modelCalls: 4, toolCalls: 6, timeoutMs: 45000,
+const DEFAULT_LIMITS = Object.freeze({ modelCalls: 4, toolCalls: 6, timeoutMs: 55000,
     inputBytes: 48000, toolResultBytes: 16000, outputTokens: 2048, totalTokens: 48000 });
 const PRODUCT_TOOLS = new Set(['list_categories', 'search_products', 'get_product_details', 'compare_products']);
 const EPHEMERAL_FACT = /^(?:page|route|current_page|cart(?:_.*)?|quantity|selected_quantity|order(?:_.*)?|can_cancel|checkout(?:_.*)?|ui(?:_.*)?|loading|busy|phase|logged_in|authenticated|payment(?:_.*)?)$/;
@@ -38,6 +38,28 @@ function redacted(value, key = '') {
     if (Array.isArray(value)) return value.map(part => redacted(part, key));
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, part]) => [name, redacted(part, name)]));
     return value;
+}
+
+function sanitizeControlAndSurrogates(value) {
+    return String(value ?? '')
+        .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, ' ')
+        .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/gu, '');
+}
+
+function fallbackCompactionText(compaction) {
+    const parts = [];
+    const prev = sanitizeControlAndSurrogates(redactPersonal(compaction?.previous_summary?.text || '')).trim();
+    if (prev) parts.push(prev);
+    const items = Array.isArray(compaction?.history) ? compaction.history : [];
+    for (const item of items) {
+        const speaker = item?.role === 'user' ? 'Khách' : 'Trợ lý';
+        const snippet = sanitizeControlAndSurrogates(redactPersonal(item?.text || '')).replace(/\s+/g, ' ').trim();
+        if (!snippet) continue;
+        const short = [...snippet].length > 140 ? `${[...snippet].slice(0, 137).join('')}...` : snippet;
+        parts.push(`${speaker}: ${short}`);
+    }
+    const combined = parts.join(' | ').trim() || 'Tóm tắt các lượt trao đổi trước đó.';
+    return [...combined].length > 1500 ? `${[...combined].slice(0, 1497).join('')}...` : combined;
 }
 
 // This is an output/capability guard, not a language router. No executed tool
@@ -142,7 +164,7 @@ function createOrchestrator({ generate = createGeminiAdapter(), repository = cre
                             .map(item => item.name);
                 const finalInstruction = lastRound && !preparing
                     ? websiteGuides.size ? '\nĐây là lượt kết thúc. Với website_help, hướng dẫn tối đa bốn bước ngắn từ guides đã đọc, giữ điều kiện và giới hạn. Không suy đoán trạng thái tài khoản/đơn, không tạo nút hoặc đường dẫn. Với sản phẩm, chỉ chọn tối đa ba thẻ đã xác minh, không viết tên/giá/tồn hoặc placeholder trong lời văn.'
-                        : '\nĐây là lượt kết thúc: respond chỉ 1–2 câu ngắn, tối đa ba thẻ đã xác minh. Không liệt kê tên, biến thể, khối lượng, giá, ngân sách bằng số, số tồn hoặc mã placeholder. Không tham chiếu lựa chọn thứ tư trở đi. Chỉ kết luận hữu ích dựa trên công cụ và hỏi làm rõ nếu thiếu đối tượng; không bổ sung dữ kiện mới.' : '';
+                        : '\nĐây là lượt kết thúc: respond chỉ 1–2 câu ngắn, tối đa ba thẻ đã xác minh. Không liệt kê tên sản phẩm, nhãn hiệu, giá, ngân sách bằng số, số tồn kho hoặc mã placeholder. Không tham chiếu lựa chọn thứ tư trở đi. Chỉ kết luận hữu ích dựa trên công cụ và hỏi làm rõ nếu thiếu đối tượng; không bổ sung dữ kiện mới.' : '';
                 const config = { systemInstruction: SYSTEM_PROMPT + finalInstruction, tools: [{ functionDeclarations: FUNCTION_DECLARATIONS.filter(item => allowedNames.includes(item.name)) }],
                     toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: allowedNames } },
                     maxOutputTokens: Math.min(limits.outputTokens, limits.totalTokens - usage.total_tokens - usage.reserved_tokens),
@@ -201,7 +223,10 @@ function createOrchestrator({ generate = createGeminiAdapter(), repository = cre
                     check(allowedNames.includes(call.name), lastRound && !preparing ? 'MODEL_CALL_LIMIT' : 'INVALID_MODEL_RESPONSE');
                     if (call.name === 'respond') {
                         check(calls.length === 1 && !preparing);
-                        const args = call.args;
+                        const rawArgs = call.args;
+                        const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
+                            ? { follow_up: null, warnings: [], ...rawArgs }
+                            : rawArgs;
                         shape(args, ['mode', 'intent', 'advice', 'product_ids', 'follow_up', 'warnings']);
                         check(['care', 'product'].includes(args.mode) && INTENTS.includes(args.intent));
                         check(Array.isArray(args.warnings) && args.warnings.length <= 2);
@@ -252,6 +277,10 @@ function createOrchestrator({ generate = createGeminiAdapter(), repository = cre
                                 guidance = 'Diễn đạt lại guides và current_page của lượt này. Chỉ chỉ dẫn bấm nút đang visible=true, enabled=true trên trang hiện tại; nếu đi tới trang khác phải nói rõ trang đích. Không dùng trạng thái/quyền hủy từ lịch sử hoặc frontend. Không bịa URL/số liệu/chính sách, không nói đã thao tác, không gợi ý VNPAY. Dùng mode=care, product_ids=[]. Nếu chưa có guides, gọi get_website_guide; nếu thiếu ngữ cảnh, hỏi làm rõ.';
                             } else if (error?.rule === 'catalog_not_observed') {
                                 guidance = 'Chưa có sản phẩm catalog được đọc trong lượt này. Nếu chỉ trả lời thông tin hồ sơ thú cưng hoặc hỏi làm rõ, dùng mode="care", product_ids=[]. Nếu muốn gợi ý sản phẩm, gọi search_products trước.';
+                            } else if (error?.rule === 'ingredients' || error?.rule === 'efficacy_claim') {
+                                guidance = 'Không khẳng định thành phần (omega, protein, vitamin, canxi...) hoặc công dụng (giảm rụng lông, hỗ trợ tiêu hóa, tăng miễn dịch...) cho sản phẩm vì chưa có dữ liệu xác minh. Chỉ giới thiệu các lựa chọn trong thẻ theo danh mục hiện có và khuyên khách kiểm tra nhãn/bao bì sản phẩm.';
+                            } else if (error?.rule === 'commercial_claim') {
+                                guidance = 'Không viết các cụm khẳng định "còn hàng", "hết hàng", "sẵn có", "khuyến mãi", "giảm giá" trong lời văn; giá và tình trạng tồn kho đã hiển thị trong thẻ sản phẩm.';
                             } else if (reason === 'Unverified suitability or medical advice') {
                                 guidance = 'Không ghép đặc điểm tuổi/giống thú cưng với khẳng định sản phẩm "phù hợp/dành cho/an toàn/có thể dùng" trong cùng câu. Tách câu mô tả hồ sơ thú cưng riêng; phần tư vấn chỉ nêu thông tin chung trung thực và follow_up trung tính.';
                             }
@@ -304,12 +333,27 @@ function createOrchestrator({ generate = createGeminiAdapter(), repository = cre
                         check(Buffer.byteLength(JSON.stringify(result), 'utf8') <= limits.toolResultBytes, 'TOOL_RESULT_LIMIT');
                         for (const guide of result.guides || []) websiteGuides.set(guide.id, guide);
                     } else if (call.name === 'compact_memory') {
+                        check(preparing && calls.length === 1, 'INVALID_MEMORY_UPDATE');
+                        const rawText = typeof call.args?.text === 'string'
+                            ? sanitizeControlAndSurrogates(redactPersonal(call.args.text)).trim()
+                            : '';
+                        const clampedText = [...rawText].length > 1500
+                            ? `${[...rawText].slice(0, 1497).join('')}...`
+                            : rawText;
+                        const primaryText = clampedText || fallbackCompactionText(compaction);
+                        const usedFallback = call.args?.through_sequence !== compaction.through_sequence || !clampedText || clampedText !== call.args?.text;
                         try {
-                            check(preparing && calls.length === 1 && call.args?.through_sequence === compaction.through_sequence, 'INVALID_MEMORY_UPDATE');
-                            memory = memoryCore.compactMemory(memory, call.args);
+                            try {
+                                memory = memoryCore.compactMemory(memory, { through_sequence: compaction.through_sequence, text: primaryText });
+                            } catch {
+                                memory = memoryCore.compactMemory(memory, { through_sequence: compaction.through_sequence, text: fallbackCompactionText(compaction) });
+                            }
                             memory = memoryCore.appendMessage(memory, { turn_id: turnId, role: 'user', text: message });
                             preparing = false;
                             resetContext = true;
+                            if (usedFallback) {
+                                console.warn('[CHAT COMPACTION SANITIZED]', JSON.stringify({ through_sequence: compaction.through_sequence }));
+                            }
                         } catch { throw failure('INVALID_MEMORY_UPDATE'); }
                         result = { status: 'ok', summary: memory.summary, active_context: memoryCore.getActiveContext(memory), current_turn_id: turnId, preparing };
                     } else if (call.name === 'get_my_pets') {
@@ -330,7 +374,10 @@ function createOrchestrator({ generate = createGeminiAdapter(), repository = cre
                             };
                         }
                         check(Buffer.byteLength(JSON.stringify(result), 'utf8') <= limits.toolResultBytes, 'TOOL_RESULT_LIMIT');
-                        for (const pet of [...(result.pets || []), ...(result.matched_pets || [])]) {
+                        const petsToObserve = Array.isArray(result.matched_pets) && result.matched_pets.length
+                            ? result.matched_pets
+                            : (result.pets || []);
+                        for (const pet of petsToObserve) {
                             if (pet && Number.isInteger(pet.pet_id)) observedPets.set(pet.pet_id, pet);
                         }
                     } else if (call.name === 'get_pet_purchase_history') {

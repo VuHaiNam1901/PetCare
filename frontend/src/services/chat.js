@@ -96,7 +96,7 @@ function responseError(response, data, request) {
     (!request.session_id || data.session_id === request.session_id) ? data.session_id : undefined;
   return chatError(configuredMessage[code] || messages[status] || 'Hệ thống trò chuyện gặp lỗi. Bạn có thể thử lại; hội thoại vẫn được giữ.', {
     status, code, retryAfterMs, kind: quota ? 'quota' : timeout ? 'timeout' : 'system',
-    autoRetryable: !quota && ['GEMINI_UNAVAILABLE', 'CHAT_BUSY', 'SESSION_BUSY'].includes(code),
+    autoRetryable: !quota && ['GEMINI_UNAVAILABLE', 'CHAT_BUSY', 'SESSION_BUSY', 'GROUNDING_REJECTED', 'INVALID_MODEL_RESPONSE', 'MODEL_CALL_LIMIT'].includes(code),
     retryable: [408, 425, 429].includes(status) || status >= 500 || (status === 409 && code === 'SESSION_BUSY'),
     ...(matchingRequest ? { request_id: request.request_id } : {}), ...(session ? { session_id: session } : {}),
   });
@@ -246,7 +246,7 @@ export async function sendChatMessageWithRecovery(input, { token, signal, onSess
     // One short retry only. Quota, timeouts, malformed answers and permanent
     // errors always require a manual action; long Retry-After is never ignored.
     if (!error.autoRetryable || signal?.aborted || globalThis.navigator?.onLine === false ||
-        error.retryAfterMs > 2000 || Date.now() - started >= 10000) throw error;
+        error.retryAfterMs > 2000 || Date.now() - started >= 20000) throw error;
     await pause(Math.max(750, error.retryAfterMs), signal);
     return sendChatMessage(request, { token, signal });
   }

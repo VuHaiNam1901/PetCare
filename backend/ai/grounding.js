@@ -220,6 +220,7 @@ function negatedClaim(prefix) {
         // goal. It does not assert that the product already meets that goal.
         || /\b(?:ban\s+)?(?:(?:nen|hay|can)\s+)?kiem tra\s+(?:nhan|huong dan|bao bi)\b[^,;.!?]{0,45}\bde\s+(?:(?:dam bao|xac nhan|biet|kiem tra)\b[^,;.!?]{0,100})?$/.test(prefix)
         || /\bcan\s+(?:kiem tra|xac minh|hoi)\b[^,;.!?]{0,70}$/.test(prefix)
+        || /\b(?:chua|khong)\s+(?:co|tim\s+(?:thay|duoc))\b[^,;.!?]{0,80}$/.test(prefix)
         || /\bkhong(?: nen)? tu\s*$/.test(prefix);
 }
 

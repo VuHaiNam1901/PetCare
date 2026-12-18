@@ -79,3 +79,17 @@ test('hard deadline releases a transport that ignores AbortSignal, including a s
   t.mock.method(globalThis, 'fetch', async () => json(answer()));
   assert.equal((await sendChatMessage(request)).message, request.message);
 });
+
+test('transient GROUNDING_REJECTED performs one silent auto-retry and succeeds when retry returns OK', async t => {
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    if (calls === 1) {
+      return json({ success: false, code: 'GROUNDING_REJECTED', request_id: request.request_id, session_id: session }, 503);
+    }
+    return json(answer());
+  });
+  const result = await sendChatMessageWithRecovery({ ...request, session_id: session });
+  assert.equal(calls, 2);
+  assert.equal(result.code, 'OK');
+});

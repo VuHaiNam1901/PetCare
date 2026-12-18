@@ -306,3 +306,58 @@ test('orchestrator: real route metrics retain Gemini/grounding stages and explic
     assert.equal(failureEvent.counts.gemini_ms, 1);
     assert.equal(JSON.stringify(failureEvent).includes('PRIVATE_USER_TEXT'), false);
 });
+
+test('orchestrator: compact_memory sanitizes wrong sequence, oversized text, and empty summary without failing', async () => {
+    let memory = createMemory();
+    for (let index = 0; index < 12; index++) memory = appendMessage(memory, { turn_id: `old:${index}`, role: index % 2 ? 'assistant' : 'user', text: `Tin ${index}.` });
+    const wrongSeq = harness([
+        [call('compact_memory', { through_sequence: 999, text: 'x'.repeat(2000) }, 'compact')],
+        [call('respond', answer(), 'finish')]
+    ]);
+    const res1 = await wrongSeq.reply({ message: 'Tiếp tục nhé', memory, turn_id: 'next-1' });
+    assert.equal(res1.code, 'OK');
+    assert.equal(res1.memory.summary.through_sequence, 8);
+    assert.ok([...res1.memory.summary.text].length <= 1500);
+
+    const emptyText = harness([
+        [call('compact_memory', { through_sequence: 8, text: '   ' }, 'compact-empty')],
+        [call('respond', answer(), 'finish-empty')]
+    ]);
+    const res2 = await emptyText.reply({ message: 'Tiếp tục nhé', memory, turn_id: 'next-2' });
+    assert.equal(res2.code, 'OK');
+    assert.ok(res2.memory.summary.text.length > 0);
+});
+
+test('orchestrator: respond defaults omitted follow_up and warnings and gives targeted efficacy retry guidance', async () => {
+    const omitted = harness([[call('respond', { mode: 'care', intent: 'care', advice: 'Mình có thể hỗ trợ thêm cho bạn.', product_ids: [] }, 'omit')]]);
+    const resOmitted = await omitted.reply('Chào bạn');
+    assert.equal(resOmitted.code, 'OK');
+    assert.equal(resOmitted.follow_up, null);
+    assert.deepEqual(resOmitted.warnings, []);
+
+    const guided = harness([
+        [call('search_products', { filters: { query: 'dầu cá', species: 'dog' } }, 's1')],
+        [call('respond', answer({ mode: 'product', intent: 'product_advice', product_ids: [11], advice: 'Sản phẩm này hỗ trợ miễn dịch và chứa omega cho chó.' }), 'bad')],
+        [call('respond', answer({ mode: 'product', intent: 'product_advice', product_ids: [11], advice: 'Lựa chọn thứ nhất thuộc nhóm dinh dưỡng bổ sung cho chó, bạn nên kiểm tra nhãn sản phẩm trước khi dùng.' }), 'good')]
+    ], {
+        repository: {
+            async listCategories() { return []; },
+            async getByIds(ids) { return []; },
+            async search() {
+                return {
+                    products: [{
+                        product_id: 11, category_id: 5, category_name: 'Dinh dưỡng bổ sung',
+                        name: 'Dầu cá cho chó', price: '190000.00', stock_quantity: 5,
+                        image_url: '/img.webp', status: 'Đang bán',
+                        pet_types: [{ pet_type_id: 1, slug: 'dog', name: 'Chó' }], description: 'Dầu cá'
+                    }],
+                    totalMatches: 1, catalogLimited: false
+                };
+            }
+        }
+    });
+    const resGuided = await guided.reply('Tìm dầu cá cho chó');
+    assert.equal(resGuided.code, 'OK');
+    const retryMsg = guided.requests[2].contents.at(-1).parts[0].functionResponse.response.message;
+    assert.match(retryMsg, /thành phần|công dụng/i);
+});

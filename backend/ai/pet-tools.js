@@ -134,6 +134,8 @@ function createPetTools({ petModel = defaultPetModel } = {}) {
                 note = 'Có thể dùng get_pet_purchase_history để đọc lịch sử sản phẩm đã mua gắn theo từng thú cưng. Đơn hoàn tất chỉ xác nhận đã mua, không tự khẳng định bé đã ăn hoặc đã sử dụng.';
             }
 
+            const singleMatchedRequest = matchedPets.length === 1 && !ambiguousName && !needsSelection &&
+                (Boolean(rawNameQuery) || requestedIds.length > 0);
             return {
                 authenticated: true,
                 ready: true,
@@ -142,7 +144,7 @@ function createPetTools({ petModel = defaultPetModel } = {}) {
                 ambiguous_name: ambiguousName,
                 needs_selection: needsSelection,
                 matched_pets: matchedPets.slice(0, 10),
-                pets: pets.slice(0, 20),
+                pets: singleMatchedRequest ? matchedPets.slice(0, 10) : pets.slice(0, 20),
                 purchase_history_available: true,
                 note,
             };

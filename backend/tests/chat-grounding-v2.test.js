@@ -186,3 +186,9 @@ test('grounding v2: strict source, response and schema boundaries remain enforce
     assert.equal(rejectionCode(new Error('private untrusted text')), 'Invalid model response');
     for (const code of REJECTION_CODES) assert.equal(rejectionCode(new Error(code)), code);
 });
+
+test('grounding v2: natural Vietnamese empty-catalog phrasing with pet age passes suitability check', () => {
+    const advice = 'Hiện chưa có đồ vệ sinh phù hợp cho chó 8 tháng tuổi.';
+    const result = validate(advice, context({ mode: 'care', intent: 'product_search', products: [], search: undefined }), { product_ids: [] });
+    assert.equal(result.advice, advice);
+});

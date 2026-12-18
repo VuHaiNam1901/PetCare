@@ -1,6 +1,6 @@
 'use strict';
 
-const { createProductRepository, validateFilters, PET_SPECIES } = require('./products');
+const { createProductRepository, validateFilters, PET_SPECIES, detectSpecies } = require('./products');
 const { getActiveContext, resolveDisplayedProduct } = require('./memory');
 const { redactPersonal } = require('./grounding');
 const ACTIVE = 'Đang bán';
@@ -88,7 +88,21 @@ function searchFilters(input, memory, { observedPets = [] } = {}) {
     object(input, [], FILTER_KEYS);
     let filters;
     try { filters = validateFilters(input); } catch { invalid(); }
-    if (!memory) return filters;
+    const observedSlugs = new Set((observedPets || []).map(item => item?.species_slug).filter(Boolean));
+    const applyObservedSpeciesLock = () => {
+        if (filters.species === undefined && observedSlugs.size === 1) {
+            const [onlySlug] = observedSlugs;
+            if (PET_SPECIES.includes(onlySlug)) {
+                const detected = detectSpecies([filters.query || '', ...filters.keywords].join(' '));
+                const explicitOther = Object.entries(detected).some(([slug, activeFlag]) => activeFlag && slug !== onlySlug);
+                if (!explicitOther) filters.species = onlySlug;
+            }
+        }
+    };
+    if (!memory) {
+        applyObservedSpeciesLock();
+        try { return validateFilters(filters); } catch { invalid(); }
+    }
     const active = getActiveContext(memory);
     const saved = active.constraints.budget;
     if (saved?.source.kind === 'user') {
@@ -98,7 +112,6 @@ function searchFilters(input, memory, { observedPets = [] } = {}) {
         if (min !== null && filters.minPrice === undefined) filters.minPrice = min;
         if (max !== null && filters.maxPrice === undefined) filters.maxPrice = max;
     }
-    const observedSlugs = new Set((observedPets || []).map(item => item?.species_slug).filter(Boolean));
     const species = active.pet?.species;
     if (species?.source.kind === 'user' && PET_SPECIES.includes(species.value)) {
         const allowedByObserved = filters.species !== undefined && observedSlugs.has(filters.species);
@@ -107,6 +120,7 @@ function searchFilters(input, memory, { observedPets = [] } = {}) {
             if (observedSlugs.size === 0) filters.species = species.value;
         }
     }
+    applyObservedSpeciesLock();
     // Semantic query selection belongs to Gemini. This is only a typed default
     // when it omitted a query, not another natural-language intent classifier.
     const candidates = [active.needs.product_type, active.constraints.product_type].filter(Boolean);

@@ -280,4 +280,4 @@ function createProductRepository({ db, categoryReader } = {}) {
         }
     };
 }
-module.exports = { createProductRepository, normalizeText, validateFilters, searchTerms, PET_SPECIES };
+module.exports = { createProductRepository, normalizeText, validateFilters, searchTerms, PET_SPECIES, detectSpecies: species };

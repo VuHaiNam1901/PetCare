@@ -350,3 +350,34 @@ test('grounding still blocks leaked catalog product name even when pet_profiles 
     assert.equal(petsStripped.state.editing, undefined);
     await assert.rejects(() => resolvePageContext({ version: 1, route: '/my-pets', cart: { item_count: 0, selected_count: 0, loading: false, selectable_count: 0, editable_quantity_count: 0, error: false, busy: false, merging: false, merge_can_edit: false }, state: { phase: 'ready', has_pets: 'yes' } }, { userId: 1 }), err => err.status === 400);
 });
+
+test('single-pet name query narrows pets payload and locks search_products species via observedPets', async () => {
+    const petModel = createFakePetModel({
+        1: [
+            { pet_id: 1, user_id: 1, pet_type_id: 1, species_slug: 'dog', species_name: 'Chó', name: 'Milu', breed: 'Chó cỏ', age_months: 8, weight_kg: 5, is_default: false },
+            { pet_id: 2, user_id: 1, pet_type_id: 2, species_slug: 'cat', species_name: 'Mèo', name: 'Mun', breed: 'Mèo Cam', age_months: 5, weight_kg: 6, is_default: true },
+        ],
+    });
+    const petTools = createPetTools({ petModel });
+    const petResult = await petTools.execute({ name_query: 'Milu' }, { userId: 1 });
+    assert.equal(petResult.matched_pets.length, 1);
+    assert.equal(petResult.pets.length, 1);
+    assert.equal(petResult.pets[0].name, 'Milu');
+
+    const tools = createProductTools({ repository: createSyntheticRepo() });
+    const locked = await tools.execute(
+        'search_products',
+        { filters: { query: 'thức ăn' } },
+        { observedPets: petResult.matched_pets }
+    );
+    assert.equal(locked.search.species, 'dog');
+    assert.deepEqual(locked.products.map(p => p.product_id), [101]);
+
+    const explicitCat = await tools.execute(
+        'search_products',
+        { filters: { query: 'pate cho mèo' } },
+        { observedPets: petResult.matched_pets }
+    );
+    assert.equal(explicitCat.search.species, undefined);
+    assert.ok(explicitCat.products.some(p => p.product_id === 103));
+});
